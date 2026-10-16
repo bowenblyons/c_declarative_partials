@@ -56,6 +56,41 @@ char* load_file(const char* filename) {
 	return buffer;
 }
 
+void send_http_shell(int client_socket, const char* filename) {
+	const char *response_headers = 
+    	"HTTP/1.1 200 OK\r\n"
+		"Content-Type: text/html; charset=utf-8\r\n"
+		"Transfer-Encoding: chunked\r\n" // <--- CRITICAL
+    	"\r\n";
+	char chunk_header[32];
+	char* html_chunk = load_file(filename);
+	write(client_socket, response_headers, strlen(response_headers));
+	sprintf(chunk_header, "%X\r\n", (unsigned int)strlen(html_chunk));
+	write(client_socket, chunk_header, strlen(chunk_header));
+	write(client_socket, html_chunk, strlen(html_chunk));
+	write(client_socket, "\r\n", 2);
+	printf("%s\n", html_chunk);
+	free(html_chunk);
+}
+
+void send_http_partial(int client_socket, const char* filename) {
+	const char *response_headers = 
+    	"HTTP/1.1 200 OK\r\n"
+		"Content-Type: text/html; charset=utf-8\r\n"
+		"Transfer-Encoding: chunked\r\n" // <--- CRITICAL
+    	"\r\n";
+	char chunk_header[32];
+	char* html_chunk = load_file(filename);
+	write(client_socket, response_headers, strlen(response_headers));
+	sprintf(chunk_header, "%X\r\n", (unsigned int)strlen(html_chunk));
+	write(client_socket, chunk_header, strlen(chunk_header));
+	write(client_socket, html_chunk, strlen(html_chunk));
+	write(client_socket, "\r\n", 2);
+	write(client_socket, "0\r\n\r\n", 5);
+	printf("%s\n", html_chunk);
+	free(html_chunk);
+}
+
 /* called when a client connects */
 int handle_client(int client_socket) {
 	ssize_t n = 0;
@@ -73,36 +108,12 @@ int handle_client(int client_socket) {
 			break;
 		}
 		printf("%s\n", buf);
-		
-
-		const char *response_headers = 
-    		"HTTP/1.1 200 OK\r\n"
-    		"Content-Type: text/html; charset=utf-8\r\n"
-    		"Transfer-Encoding: chunked\r\n" // <--- CRITICAL
-    		"\r\n";
-
-		write(client_socket, response_headers, strlen(response_headers));
-		
-		char* html_shell = load_file("index.html");
-
-		char chunk_header[32];
-		sprintf(chunk_header, "%X\r\n", (unsigned int)strlen(html_shell));
-		write(client_socket, chunk_header, strlen(chunk_header));
-		write(client_socket, html_shell, strlen(html_shell));
-		write(client_socket, "\r\n", 2);
-
+		send_http_shell(client_socket, "index.html");
 		sleep(3);
-
-		char* slow_stuff = load_file("splash-screen.html");
-		sprintf(chunk_header, "%X\r\n", (unsigned int)strlen(slow_stuff));
-   		write(client_socket, chunk_header, strlen(chunk_header));
-    	write(client_socket, slow_stuff, strlen(slow_stuff));
-    	write(client_socket, "\r\n", 2);
-
+		send_http_partial(client_socket, "splash-screen.html");
 		write(client_socket, "0\r\n\r\n", 5);
-		
-		free(html_shell);
-		free(slow_stuff);
+
+
 	}
 	printf("\n");
 
