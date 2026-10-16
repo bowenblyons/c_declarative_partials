@@ -4,19 +4,63 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdbool.h>
-#include <ctype.h>
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 
+/* stuct to hold the command line arguments */
 struct cli_args {
 	uint16_t port_num;
 };
 
+char* load_file(const char* filename) {
+	FILE* file = fopen(filename, "rb");
+	if (file == NULL) {
+		perror("File opening error");
+		return NULL;
+	}
+
+	if (fseek(file, 0, SEEK_END) != 0) {
+		perror("seek error");
+		fclose(file);
+		return NULL;
+	}
+	long file_size = ftell(file);
+	if (file_size < 0) {
+		perror("couldnt get file size");
+		fclose(file);
+		return NULL;
+	}
+	rewind(file);
+
+	char *buffer = malloc(file_size+1);
+	if (buffer == NULL) {
+		perror("mem allocation error");
+		fclose(file);
+		return NULL;
+	}
+
+	size_t bytes_read = fread(buffer, 1, file_size, file);
+	if (bytes_read < (size_t)file_size) {
+		if (ferror(file)) {
+			perror("error reading file");
+			free(buffer);
+			fclose(file);
+			return NULL;
+		}
+	}
+	
+	buffer[bytes_read] = '\0';
+	fclose(file);
+
+	return buffer;
+}
+
+/* called when a client connects */
 int handle_client(int client_socket) {
 	ssize_t n = 0;
 	char buf[1024];
-	const char *hello = "HTTP/1.0 200 OK\r\n\r\n<h1>Hello World!</h1>";
+
 	for (;;) {
 		memset(buf, 0, sizeof(buf));
 		n = read(client_socket, buf, sizeof(buf)-1);
@@ -28,20 +72,49 @@ int handle_client(int client_socket) {
 			printf("connection goes well\n");
 			break;
 		}
-		printf("REQUEST:\n%s", buf);
-		(void)write(client_socket, hello, strlen(hello));
-		close(client_socket);
-		break;
+		printf("%s\n", buf);
+		
+
+		const char *response_headers = 
+    		"HTTP/1.1 200 OK\r\n"
+    		"Content-Type: text/html; charset=utf-8\r\n"
+    		"Transfer-Encoding: chunked\r\n" // <--- CRITICAL
+    		"\r\n";
+
+		write(client_socket, response_headers, strlen(response_headers));
+		
+		char* html_shell = load_file("index.html");
+
+		char chunk_header[32];
+		sprintf(chunk_header, "%X\r\n", (unsigned int)strlen(html_shell));
+		write(client_socket, chunk_header, strlen(chunk_header));
+		write(client_socket, html_shell, strlen(html_shell));
+		write(client_socket, "\r\n", 2);
+
+		sleep(3);
+
+		char* slow_stuff = load_file("splash-screen.html");
+		sprintf(chunk_header, "%X\r\n", (unsigned int)strlen(slow_stuff));
+   		write(client_socket, chunk_header, strlen(chunk_header));
+    	write(client_socket, slow_stuff, strlen(slow_stuff));
+    	write(client_socket, "\r\n", 2);
+
+		write(client_socket, "0\r\n\r\n", 5);
+		
+		free(html_shell);
+		free(slow_stuff);
 	}
 	printf("\n");
 
 	return 0;
 }
 
+/* usage print out */
 void usage() {
 	printf("\nport defaults to 8765 or specify with\n\t./server -p PORT_NUM\n\n");
 }
 
+/* parse arguments ignore ones that are not known */
 int parse_args(struct cli_args * args, int argc, char * argv[]) {
 	/* need to validate the command line arguments and put them in the struct return -1 on error */
 
@@ -67,6 +140,7 @@ int parse_args(struct cli_args * args, int argc, char * argv[]) {
 	return 0;
 }
 
+/* main entry point */
 int main(int argc, char *argv[]) {
 	
 	int rc = 0;
@@ -125,7 +199,9 @@ int main(int argc, char *argv[]) {
 		client_socket = accept(tcp_socket, NULL, NULL);
 		printf("got a connecition");
 		rc = handle_client(client_socket);
-		/* ignored errors  */
+		if (rc < 0) {
+            goto exit;
+        }
 
 	}
 
