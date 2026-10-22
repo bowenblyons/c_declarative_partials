@@ -7,10 +7,22 @@
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include "picohttpparser.h"
 
 /* stuct to hold the command line arguments */
 struct cli_args {
 	uint16_t port_num;
+};
+
+struct http_response {
+	const char* method;
+	size_t method_len;
+	const char* path;
+	size_t path_len;
+	int minor_version;
+	struct phr_header headers[100];
+	size_t num_headers;
+	char* body;
 };
 
 char* load_file(const char* filename) {
@@ -56,6 +68,50 @@ char* load_file(const char* filename) {
 	return buffer;
 }
 
+char* load_file_replace_value(const char* filename) {
+	FILE* file = fopen(filename, "rb");
+	if (file == NULL) {
+		perror("File opening error");
+		return NULL;
+	}
+
+	if (fseek(file, 0, SEEK_END) != 0) {
+		perror("seek error");
+		fclose(file);
+		return NULL;
+	}
+	long file_size = ftell(file);
+	if (file_size < 0) {
+		perror("couldnt get file size");
+		fclose(file);
+		return NULL;
+	}
+	rewind(file);
+
+	char *buffer = malloc(file_size+1);
+	if (buffer == NULL) {
+		perror("mem allocation error");
+		fclose(file);
+		return NULL;
+	}
+
+	size_t bytes_read = fread(buffer, 1, file_size, file);
+	if (bytes_read < (size_t)file_size) {
+		if (ferror(file)) {
+			perror("error reading file");
+			free(buffer);
+			fclose(file);
+			return NULL;
+		}
+	}
+	
+	buffer[bytes_read] = '\0';
+	fclose(file);
+
+	return buffer;
+}
+
+
 void send_http_shell(int client_socket, const char* filename) {
 	const char *response_headers = 
     	"HTTP/1.1 200 OK\r\n"
@@ -82,32 +138,68 @@ void send_http_partial(int client_socket, const char* filename) {
 	free(html_chunk);
 }
 
+int parse_response(struct http_response* res, char* response) {
+
+	size_t response_len = strlen(response);
+
+	res->method = NULL;
+	res->method_len = 0;
+	res->path = NULL;
+	res->path_len = 0;
+	res->minor_version = -1;
+	res->num_headers = sizeof(res->headers) / sizeof(res->headers[0]);
+
+	int pret = phr_parse_request(response, response_len, &res->method, &res->method_len, &res->path, &res->path_len, &res->minor_version, res->headers, &res->num_headers, 0);
+
+/* 	if (pret > 0) {
+		printf("Parse success: %d bytes\n", pret);
+		printf("Method: %.*s\n", (int)res.method_len, res.method);
+		printf("Path: %.*s\n", (int)res.path_len, res.path);
+		printf("HTTP Version: 1.%d\n", res.minor_version);
+		printf("Headers: (%zu):\n", res.num_headers);
+
+		for (size_t i = 0; i < res.num_headers; i++) {
+			printf(" %.*s: %.*s\n", (int)res.headers[i].name_len, res.headers[i].name, (int)res.headers[i].value_len, res.headers[i].value);
+		}
+	} else {
+		printf("Bad: pret = %d\n", pret);
+	} */
+	return pret;
+}
+
+// need a function to find and replace a {variable_name}
+
 /* called when a client connects */
 int handle_client(int client_socket) {
 	ssize_t n = 0;
 	char buf[1024];
+    /* check if its a get or post otherwise reject */
 
-	for (;;) {
-		memset(buf, 0, sizeof(buf));
-		n = read(client_socket, buf, sizeof(buf)-1);
-		if (n < 0) {
-			perror("read()");
-			return -1;
-		}
-		if (n == 0) {
-			printf("connection goes well\n");
-			break;
-		}
-		printf("%s\n", buf);
+	memset(buf, 0, sizeof(buf));
+	n = read(client_socket, buf, sizeof(buf)-1);
+	if (n < 0) {
+		perror("read()");
+		return -1;
+	}
+	// printf("\n%s\n", buf);
+	struct http_response res;
+	int pret = parse_response(&res, buf);
+
+	// if post then do one thing and if get then do another
+	if (strncmp(res.method, "POST", 4) == 0) {
+		printf("got a POST\n");
+
+
+		printf("%s\n", buf + pret);
+	} else if (strncmp(res.method, "GET", 3) == 0) {
+		printf("got a GET\n");
 		send_http_shell(client_socket, "index.html");
 		sleep(3);
-		send_http_partial(client_socket, "splash-screen.html");
-		/* need to handle the client connection and stuff they do now */
-		
-		/* finished sending chunks */
+		send_http_partial(client_socket, "get-date.html");
 		write(client_socket, "0\r\n\r\n", 5);
+	} else {
+		printf("got something else: %s\n", res.method);
 	}
-	printf("\n");
 
 	return 0;
 }
