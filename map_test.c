@@ -1,33 +1,38 @@
-#include "map.c"
 #include <stdio.h>
+
+#include "map.h"
 
 int main() {
   Map testmap = {.size = 0};
-  map_put(&testmap, "fname", "bowen");
-  map_put(&testmap, "lname", "lyons");
-  map_put(&testmap, "email", "bowenblyons@gmail.com");
-  map_put(&testmap, "phone", "1233211234");
-  map_put(&testmap, "address", "0000 radler lane");
-  map_put(&testmap, "zip", "12343");
-  map_put(&testmap, "city", "mycity");
-  map_put(&testmap, "state", "Texas");
+  char *keys[] = {"fname",   "lname", "email", "phone",
+                  "address", "zip",   "city",  "state"};
+  mapSetValue(&testmap, "fname", "bowen");
+  mapSetValue(&testmap, "lname", "lyons");
+  mapSetValue(&testmap, "email", "bowenblyons@gmail.com");
+  mapSetValue(&testmap, "phone", "1233211234");
+  mapSetValue(&testmap, "address", "0000 radler lane");
+  mapSetValue(&testmap, "zip", "12343");
+  mapSetValue(&testmap, "city", "mycity");
+  mapSetValue(&testmap, "state", "Texas");
   for (int i = 0; i < testmap.size; i++) {
-    printf("%d: (%s, %s)", i, testmap.node[i].key, testmap.node[i].value);
+    char *v;
+    mapGetValue(&testmap, testmap.node[i].key, v);
+    printf("[%d] %s: %s\n", i, testmap.node[i].key, testmap.node[i].value);
   }
-  map_put(&testmap, "fname", "reggie");
-  map_put(&testmap, "lname", "watts");
-  map_put(&testmap, "email", "rw@gmail.com");
-  map_put(&testmap, "phone", "9999999999");
-  map_put(&testmap, "address", "999 punk park");
-  map_put(&testmap, "zip", "55555");
-  map_put(&testmap, "city", "moon");
-  map_put(&testmap, "state", "Montanna");
+  mapSetValue(&testmap, "fname", "reggie");
+  mapSetValue(&testmap, "lname", "watts");
+  mapSetValue(&testmap, "email", "rw@gmail.com");
+  mapSetValue(&testmap, "phone", "9999999999");
+  mapSetValue(&testmap, "address", "999 punk park");
+  mapSetValue(&testmap, "zip", "55555");
+  mapSetValue(&testmap, "city", "moon");
+  mapSetValue(&testmap, "state", "Montanna");
   for (int i = 0; i < testmap.size; i++) {
-    printf("%d: (%s, %s)", i, testmap.node[i].key, testmap.node[i].value);
+    char *v;
+    mapGetValue(&testmap, testmap.node[i].key, v);
+    printf("[%d] %s: %s\n", i, testmap.node[i].key, testmap.node[i].value);
   }
-
   for (int i = 0; i < testmap.size; i++) {
     free(testmap.node[i].value);
-    free(testmap.node[i].key);
   }
 }

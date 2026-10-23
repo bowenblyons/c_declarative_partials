@@ -1,4 +1,3 @@
-#include "picohttpparser.h"
 #include <errno.h>
 #include <netinet/in.h>
 #include <stdbool.h>
@@ -9,12 +8,15 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-/* stuct to hold the command line arguments */
-struct cli_args {
-  uint16_t port_num;
-};
+#include "map.h"
+#include "picohttpparser.h"
 
-struct http_response {
+/* stuct to hold the command line arguments */
+typedef struct {
+  uint16_t port_num;
+} Args;
+
+typedef struct {
   const char *method;
   size_t method_len;
   const char *path;
@@ -22,8 +24,8 @@ struct http_response {
   int minor_version;
   struct phr_header headers[100];
   size_t num_headers;
-  char *body;
-};
+  Map body;
+} HTTP_Res;
 
 char *load_file(const char *filename) {
   FILE *file = fopen(filename, "rb");
@@ -137,7 +139,7 @@ void send_http_partial(int client_socket, const char *filename) {
   free(html_chunk);
 }
 
-int parse_response(struct http_response *res, char *response) {
+int parse_response(HTTP_Res *res, char *response) {
 
   size_t response_len = strlen(response);
 
@@ -184,7 +186,7 @@ int handle_client(int client_socket) {
     return -1;
   }
   // printf("\n%s\n", buf);
-  struct http_response res;
+  HTTP_Res res;
   int pret = parse_response(&res, buf);
 
   // if post then do one thing and if get then do another
@@ -211,7 +213,7 @@ void usage() {
 }
 
 /* parse arguments ignore ones that are not known */
-int parse_args(struct cli_args *args, int argc, char *argv[]) {
+int parse_args(Args *args, int argc, char *argv[]) {
   /* need to validate the command line arguments and put them in the struct
    * return -1 on error */
 
@@ -247,7 +249,7 @@ int main(int argc, char *argv[]) {
   int ret = 0;
   int client_socket = 0;
   int enabled = true;
-  struct cli_args args;
+  Args args;
   int err = 0;
 
   args.port_num = 8765;
