@@ -70,7 +70,7 @@ char *load_file(const char *filename) {
   return buffer;
 }
 
-char *load_file_replace_value(const char *filename) {
+char *load_file_replace_value(const char *filename, Map *map) {
   FILE *file = fopen(filename, "rb");
   if (file == NULL) {
     perror("File opening error");
@@ -117,7 +117,7 @@ void send_http_shell(int client_socket, const char *filename) {
   const char *response_headers =
       "HTTP/1.1 200 OK\r\n"
       "Content-Type: text/html; charset=utf-8\r\n"
-      "Transfer-Encoding: chunked\r\n" // <--- CRITICAL
+      "Transfer-Encoding: chunked\r\n"
       "\r\n";
   char chunk_header[32];
   char *html_chunk = load_file(filename);
